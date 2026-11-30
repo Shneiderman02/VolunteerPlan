@@ -138,6 +138,9 @@ with TemporaryDirectory() as folder:
     assert ref2 != ref and len(admin.call("/api/documents")) == 3
     users[booked].call(f"/api/documents/{ref}", status=403)
     assert admin.call(f"/api/documents/{ref}")["half_hours"] == 21
+    full = users[first].add("/api/documents", {"mode": "all", "request_id": "reference-all"})
+    assert users[first].call(f"/api/documents/{full}")["scope"] == "За всё время (02.05.2035 - 02.05.2035)"
+    assert users[first].call(f"/api/documents/{full}")["half_hours"] == 21
     assert len([n for n in users[first].call("/api/overview")["notifications"] if "порог" in n["title"]]) == 1
     with closing(app.connect(database)) as db:
         secret = db.execute("SELECT password FROM users ORDER BY id").fetchall()
@@ -146,7 +149,7 @@ with TemporaryDirectory() as folder:
     server.shutdown()
     server.server_close()
     server, base = start(database)
-    assert len(admin.call("/api/documents")) == 3
+    assert len(admin.call("/api/documents")) == 4
     users[first].call("/api/logout", "POST")
     users[first].call("/api/overview", status=401)
     server.shutdown()

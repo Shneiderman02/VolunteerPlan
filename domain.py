@@ -271,6 +271,13 @@ def issue_reference(db, user, data):
     if data.get("mode") == "action":
         action = entry(db, "actions", integer(data, "action_id", "Акция"))
         conditions, params, scope = "AND s.action_id=?", (action["id"],), f"Акция «{action['title']}»"
+    elif data.get("mode") == "all":
+        conditions, params = "", ()
+        first, last = get(db, """SELECT MIN(substr(s.start,1,10)),MAX(substr(s.start,1,10))
+                                FROM bookings b JOIN shifts s ON s.id=b.shift_id
+                                WHERE b.user_id=? AND b.attendance='present' AND s.cancelled=0""", (user["id"],))
+        scope = (f"За всё время ({date.fromisoformat(first):%d.%m.%Y} - {date.fromisoformat(last):%d.%m.%Y})"
+                 if first else "За всё время")
     else:
         require(data.get("mode") == "period", "Выберите акцию или период.")
         first = date_field(data, "first", "Начало периода")

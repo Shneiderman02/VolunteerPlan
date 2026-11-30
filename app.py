@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent
 COOKIE = "volunteerplan"
 SESSION_LENGTH = 12 * 3600
 MISSING_PASSWORD = "00" * 16 + ":" + "00" * 64
-STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/pdf.js": ("pdf.js", "text/javascript"),
           "/styles.css": ("styles.css", "text/css"), "/mark.svg": ("mark.svg", "image/svg+xml")}
 
 

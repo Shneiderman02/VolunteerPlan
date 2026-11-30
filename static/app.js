@@ -163,10 +163,11 @@ function allowed() {
 }
 
 async function contentData(page) {
-  if (page === "statistics" || page === "documents") {
-    return api(page);
+  if (page === "documents") {
+    const [documents, statistics] = await Promise.all([api("documents"), coordinator() ? [] : api("statistics")]);
+    return { documents, participation: statistics[0] };
   }
-  return null;
+  return page === "statistics" ? api(page) : null;
 }
 
 async function refresh() {
@@ -360,15 +361,22 @@ function statsPage(data) {
     empty("statistics", "Статистики пока нет", "Данные появятся после добавления волонтёров.")}</section>`;
 }
 
-function documentsPage(data) {
-  return `${heading("Документы", "Справки об участии и сертификаты.", coordinator() ? "" : more("Сформировать справку", "reference-form", 0, "primary", "plus"))}
+function documentsPage({ documents: data, participation }) {
+  const quickDownloads = participation?.half_hours > 0 ? `<section class="panel document-summary" aria-labelledby="participation-summary">
+    <div><h2 id="participation-summary">Ваше участие подтверждено</h2><p>Смены: ${participation.shift_count} · Часы: ${hours(participation.half_hours)}</p></div>
+    <div class="document-actions">${more("Скачать благодарственное письмо", "download-thanks")}
+      ${more("Скачать справку за всё время", "download-all", 0, "primary")}</div></section>` : "";
+  return `${heading("Документы", coordinator() ? "Справки об участии и сертификаты." : "Справки об участии, благодарственные письма и сертификаты.",
+    coordinator() ? "" : more("Справка за период или акцию", "reference-form", 0, "secondary", "plus"))}
+  ${quickDownloads}
   <section class="panel">${data.length ? `<div class="table-wrap"><table><thead><tr><th>Документ</th>${coordinator() ? "<th>Волонтёр</th>" : ""}
     <th>Основание</th><th>Выдан</th><th>Действия</th></tr></thead><tbody>
     ${data.map((doc) => `<tr><td><strong>${doc.kind === "certificate" ? "Сертификат" : "Справка об участии"}</strong><small>${esc(doc.number)}</small></td>
-    ${coordinator() ? `<td>${esc(doc.name)}</td>` : ""}<td>${esc(doc.scope)}</td><td>${dayText(doc.created)}</td><td>${more("Открыть", "document", doc.id)}</td></tr>`).join("")}
-    </tbody></table></div>` : empty("documents", "Документов пока нет",
+    ${coordinator() ? `<td>${esc(doc.name)}</td>` : ""}<td>${esc(doc.scope)}</td><td>${dayText(doc.created)}</td><td><div class="document-actions">
+    ${more("Открыть", "document", doc.id)}${more("Скачать PDF", "download-document", doc.id)}</div></td></tr>`).join("")}
+    </tbody></table></div>` : empty("documents", "Выданных справок и сертификатов пока нет",
       coordinator() ? "Здесь появятся сформированные справки и выданные сертификаты." :
-      "Сформируйте справку по подтверждённым часам. Сертификат выдаётся при достижении 10 часов.")}</section>`;
+      participation?.half_hours > 0 ? "Скачайте готовую справку или выберите акцию или период." : "Справки и благодарственные письма доступны после подтверждения часов.")}</section>`;
 }
 
 function notificationsPage() {
@@ -622,16 +630,46 @@ function referenceForm() {
   });
 }
 
+function documentContents(doc) {
+  const certificate = doc.kind === "certificate";
+  return {
+    title: certificate ? "Сертификат волонтёра" : "Справка об участии",
+    issued: `№ ${doc.number} · ${dayText(doc.created)}`,
+    description: certificate ? "Подтверждается достижение 10 часов волонтёрской работы." :
+      "Подтверждается участие указанного волонтёра в волонтёрских сменах. Ниже указаны смены с подтверждённой явкой и зачтённые часы.",
+    name: doc.name, scope: doc.scope, shiftCount: doc.shift_count, confirmedHours: hours(doc.half_hours),
+    footer: browserPrototype ? "Демонстрационный документ. Сформирован на тестовых данных." :
+      "Документ сформирован в VolunteerPlan. При необходимости реквизиты и подпись добавляет организатор."
+  };
+}
+
 async function openDocument(id) {
   const doc = await api(`documents/${id}`);
-  const certificate = doc.kind === "certificate";
-  const title = certificate ? "Сертификат волонтёра" : "Справка об участии";
-  modal(title, `<div class="dialog-body"><article class="printed-document">
-    ${brand()}<p class="printed-number">№ ${esc(doc.number)} · ${dayText(doc.created)}</p><h2>${title}</h2>
-    <p>${certificate ? "Сертификат подтверждает достижение порога в 10 часов волонтёрской работы." : "Подтверждается участие в волонтёрских сменах."}</p>
-    <strong class="printed-name">${esc(doc.name)}</strong><p>${esc(doc.scope)}</p>
-    <dl><div><dt>Подтверждённые часы</dt><dd>${hours(doc.half_hours)}</dd></div><div><dt>Смены с участием</dt><dd>${doc.shift_count}</dd></div></dl>
-    </article><div class="button-row">${more("Печать", "print", 0, "primary", "print")}</div></div>`, true);
+  const contents = documentContents(doc);
+  modal(contents.title, `<div class="dialog-body"><article class="printed-document">
+    ${brand()}<p class="printed-number">${esc(contents.issued)}</p><h2>${esc(contents.title)}</h2>
+    <p>${esc(contents.description)}</p><strong class="printed-name">${esc(contents.name)}</strong><p>${esc(contents.scope)}</p>
+    <dl><div><dt>Подтверждённые часы</dt><dd>${contents.confirmedHours}</dd></div><div><dt>Смены с участием</dt><dd>${contents.shiftCount}</dd></div></dl>
+    <p class="printed-footer">${esc(contents.footer)}</p></article><div class="button-row">
+    ${more("Скачать PDF", "download-document", id, "primary")}${more("Печать", "print", 0, "secondary", "print")}</div></div>`, true);
+}
+
+async function downloadDocument(id) {
+  const doc = await api(`documents/${id}`);
+  const contents = documentContents(doc);
+  await window.volunteerPlanPdf(contents, `${contents.title} ${doc.number}.pdf`);
+}
+
+async function downloadThanks() {
+  const [participation] = await api("statistics");
+  if (coordinator() || !(participation?.half_hours > 0)) throw new Error("Благодарность доступна после подтверждения часов.");
+  await window.volunteerPlanPdf({
+    title: "Благодарственное письмо", issued: `Дата формирования: ${dayText(state.data.now)}`,
+    description: "Благодарим за участие в волонтёрских акциях и помощь в проведении смен. Время и работа, которые вы вложили, помогают организаторам и участникам акций.",
+    name: participation.name, scope: "Подтверждённое участие за всё время", shiftCount: participation.shift_count,
+    confirmedHours: hours(participation.half_hours), footer: browserPrototype ?
+      "Демонстрационный документ. Сформирован на тестовых данных." : "Письмо сформировано в VolunteerPlan."
+  }, "Благодарственное письмо.pdf");
 }
 
 function showError(error) {
@@ -675,6 +713,14 @@ async function command(element) {
     referenceForm();
   } else if (action === "document") {
     await openDocument(id);
+  } else if (action === "download-document") {
+    await downloadDocument(id);
+  } else if (action === "download-thanks") {
+    await downloadThanks();
+  } else if (action === "download-all") {
+    const result = await api("documents", "POST", { mode: "all", request_id: requestId() });
+    await downloadDocument(result.id);
+    await refresh();
   } else if (action === "read") {
     await api(`notifications/${id}/read`, "POST");
     await refresh();

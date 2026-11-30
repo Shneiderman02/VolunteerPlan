@@ -227,6 +227,11 @@
       const action = entry(db.actions, data.action_id);
       scope = `Акция «${action.title}»`;
       filter = (shift) => shift.action_id === action.id;
+    } else if (data.mode === "all") {
+      const dates = db.bookings.filter((row) => row.user_id === user.id && row.attendance === "present")
+        .map((row) => entry(db.shifts, row.shift_id).start.slice(0, 10)).sort();
+      const format = (value) => value.split("-").reverse().join(".");
+      scope = dates.length ? `За всё время (${format(dates[0])} - ${format(dates.at(-1))})` : "За всё время";
     } else {
       check(data.mode === "period" && /^\d{4}-\d{2}-\d{2}$/.test(data.first) &&
         /^\d{4}-\d{2}-\d{2}$/.test(data.last) && data.first <= data.last, "Проверьте даты периода.");
