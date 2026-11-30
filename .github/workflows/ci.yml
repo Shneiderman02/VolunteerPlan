@@ -24,6 +24,8 @@ jobs:
         run: node --check static/app.js
       - name: Run HTTP smoke test
         run: python -B tests/smoke.py
+      - name: Run HTTPS WSGI smoke test
+        run: python -B tests/hosted_smoke.py
 
   package:
     name: Package local app

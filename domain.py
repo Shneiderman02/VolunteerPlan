@@ -5,6 +5,8 @@ from hmac import compare_digest
 import re
 import secrets
 
+shift_timezone = None
+
 
 class Problem(Exception):
     def __init__(self, message, status=400):
@@ -18,7 +20,7 @@ def require(condition, message, status=400):
 
 
 def now():
-    return datetime.now().isoformat(timespec="seconds")
+    return datetime.now(shift_timezone).replace(tzinfo=None).isoformat(timespec="seconds")
 
 
 def get(db, sql, params=()):

@@ -32,13 +32,13 @@ def connect(path):
     return db
 
 
-def session(db, cookie_header):
+def session(db, cookie_header, cookie_name=COOKIE):
     cookies = SimpleCookie()
     try:
         cookies.load(cookie_header)
     except CookieError:
         return None, ""
-    token = cookies[COOKIE].value if COOKIE in cookies else ""
+    token = cookies[cookie_name].value if cookie_name in cookies else ""
     if not token:
         return None, ""
     token_hash = sha256(token.encode()).hexdigest()
@@ -91,12 +91,15 @@ def format_doc(doc):
     return dict(doc, number=doc_number(doc))
 
 
-def api(db, method, path, data, user, token_hash):
+def api(db, method, path, data, user, token_hash, *, secure=False):
+    cookie_name = "__Host-" + COOKIE if secure else COOKIE
+    cookie_flags = "; Path=/; HttpOnly; SameSite=Strict" + ("; Secure" if secure else "")
     if path == "/api/session" and method == "GET":
-        return {"user": user, "setup": not bool(get(db, "SELECT id FROM users LIMIT 1"))}, None
+        return {"user": user, "setup": not secure and not bool(get(db, "SELECT id FROM users LIMIT 1"))}, None
 
     if path in ("/api/setup", "/api/login") and method == "POST":
         if path.endswith("/setup"):
+            require(not secure, "Первого координатора создаёт администратор сервера.", 403)
             require(not get(db, "SELECT id FROM users LIMIT 1"), "Координатор уже создан.", 409)
             user_id = save_user(db, data, "coordinator")
         else:
@@ -111,13 +114,13 @@ def api(db, method, path, data, user, token_hash):
         db.execute("DELETE FROM sessions WHERE expires<=? OR token=?", (int(time.time()), token_hash))
         db.execute("INSERT INTO sessions VALUES (?,?,?)",
                    (sha256(token.encode()).hexdigest(), user_id, int(time.time()) + SESSION_LENGTH))
-        return {}, f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_LENGTH}"
+        return {}, f"{cookie_name}={token}{cookie_flags}; Max-Age={SESSION_LENGTH}"
 
     require(user, "Войдите в приложение.", 401)
     uid, coordinator = user["id"], user["role"] == "coordinator"
     if path == "/api/logout" and method == "POST":
         db.execute("DELETE FROM sessions WHERE token=?", (token_hash,))
-        return {}, f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+        return {}, f"{cookie_name}={cookie_flags}; Max-Age=0"
     if path == "/api/overview" and method == "GET":
         return overview(db, user), None
     if path == "/api/statistics" and method == "GET":
@@ -209,6 +212,22 @@ def api(db, method, path, data, user, token_hash):
     raise Problem("Страница не найдена.", 404)
 
 
+def dispatch(db, method, path, data, cookie_header, operation_key, *, secure=False):
+    user, token_hash = session(db, cookie_header, "__Host-" + COOKIE if secure else COOKIE)
+    deduplicate = user and operation_key and method == "POST" and path in (
+        "/api/volunteers", "/api/actions", "/api/shifts")
+    if deduplicate:
+        require(re.fullmatch(r"[a-f0-9]{32}", operation_key), "Некорректный идентификатор запроса.")
+        saved = get(db, "SELECT response FROM requests WHERE user_id=? AND path=? AND key=?",
+                    (user["id"], path, operation_key))
+        if saved:
+            return json.loads(saved["response"]), None
+    payload, cookie = api(db, method, path, data, user, token_hash, secure=secure)
+    if deduplicate:
+        db.execute("INSERT INTO requests VALUES (?,?,?,?)", (user["id"], path, operation_key, json.dumps(payload)))
+    return payload, cookie
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, data, status=200, mime="application/json", cookie=None):
         raw = json.dumps(data, ensure_ascii=False).encode() if mime == "application/json" else data
@@ -252,24 +271,8 @@ class Handler(BaseHTTPRequestHandler):
                 require(isinstance(data, dict), "Ожидается объект JSON.")
             with closing(connect(self.server.database)) as db, db:
                 db.execute("BEGIN IMMEDIATE" if mutation else "BEGIN")
-                user, token_hash = session(db, self.headers.get("Cookie", ""))
-                operation_key = self.headers.get("X-Request-Id")
-                if not (mutation and user and operation_key and self.command == "POST" and
-                        path in ("/api/volunteers", "/api/actions", "/api/shifts")):
-                    operation_key = None
-                if operation_key:
-                    require(re.fullmatch(r"[a-f0-9]{32}", operation_key), "Некорректный идентификатор запроса.")
-                    saved = get(db, "SELECT response FROM requests WHERE user_id=? AND path=? AND key=?",
-                                (user["id"], path, operation_key))
-                else:
-                    saved = None
-                if saved:
-                    payload, cookie = json.loads(saved["response"]), None
-                else:
-                    payload, cookie = api(db, self.command, path, data, user, token_hash)
-                    if operation_key:
-                        db.execute("INSERT INTO requests VALUES (?,?,?,?)",
-                                   (user["id"], path, operation_key, json.dumps(payload)))
+                payload, cookie = dispatch(db, self.command, path, data, self.headers.get("Cookie", ""),
+                                           self.headers.get("X-Request-Id"))
             self.reply(payload, cookie=cookie)
         except Problem as error:
             self.reply({"error": str(error)}, error.status)
