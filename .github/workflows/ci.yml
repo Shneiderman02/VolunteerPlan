@@ -17,7 +17,7 @@ jobs:
         python-version: ['3.11', '3.12']
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
       - name: Check frontend syntax
@@ -40,7 +40,6 @@ jobs:
           python -c "from zipfile import ZipFile; z = ZipFile('dist/VolunteerPlan.zip'); assert z.testzip() is None; assert {'Start.cmd', 'app.py', 'static/index.html'} <= set(z.namelist())"
       - uses: actions/upload-artifact@v7
         with:
-          name: VolunteerPlan
+          archive: false
           path: dist/VolunteerPlan.zip
           if-no-files-found: error
-
