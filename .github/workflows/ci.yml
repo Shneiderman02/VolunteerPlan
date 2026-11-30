@@ -43,3 +43,33 @@ jobs:
           archive: false
           path: dist/VolunteerPlan.zip
           if-no-files-found: error
+      - name: Assemble the Pages site
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse docs dist/site
+          Copy-Item dist/VolunteerPlan.zip dist/site/VolunteerPlan.zip
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist/site
+
+  deploy-pages:
+    name: Publish GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: package
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
