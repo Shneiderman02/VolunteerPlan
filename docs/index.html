@@ -3,40 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="VolunteerPlan — локальное приложение для управления волонтёрскими акциями и сменами.">
-  <title>VolunteerPlan — волонтёрские смены</title>
-  <link rel="stylesheet" href="styles.css">
+  <meta name="description" content="Интерактивный прототип VolunteerPlan для координатора и волонтёра.">
+  <title>VolunteerPlan — интерактивный прототип</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./prototype.js" defer></script>
+  <script src="./app.js" defer></script>
 </head>
 <body>
-  <header class="header">
-    <a class="brand" href="./">Volunteer<span>Plan</span></a>
-    <a class="repo" href="https://github.com/Shneiderman02/VolunteerPlan">Исходный код на GitHub</a>
-  </header>
-  <main>
-    <section class="hero" aria-labelledby="title">
-      <div class="hero-copy">
-        <h1 id="title">Акции и смены волонтёров в одном месте</h1>
-        <p>Координатор управляет расписанием, явкой и часами. Волонтёры записываются на смены, получают уведомления и формируют справки.</p>
-        <a class="download" href="VolunteerPlan.zip" download>Скачать VolunteerPlan для Windows <span aria-hidden="true">↓</span></a>
-        <p class="requirement">Локальное приложение · Python 3.11 или новее</p>
-      </div>
-      <section class="features" aria-labelledby="features">
-        <h2 id="features">Что входит</h2>
-        <dl>
-          <div><dt>Расписание и лист ожидания</dt><dd>Контроль свободных мест и автоматическая запись из очереди.</dd></div>
-          <div><dt>Явка и часы</dt><dd>Учёт подтверждённого участия и список смен с неполной явкой.</dd></div>
-          <div><dt>Справки и сертификаты</dt><dd>Печать документов и автоматическая выдача сертификата за 10 часов.</dd></div>
-        </dl>
-      </section>
-    </section>
-    <section class="start" aria-labelledby="start">
-      <h2 id="start">Как запустить</h2>
-      <ol>
-        <li><strong>Распакуйте ZIP</strong><p>Извлеките все файлы в одну папку.</p></li>
-        <li><strong>Откройте <code>Start.cmd</code></strong><p>Сервер запустится на компьютере и откроет приложение в браузере.</p></li>
-        <li><strong>Создайте координатора</strong><p>Введите имя, логин и пароль при первом запуске.</p></li>
-      </ol>
-    </section>
-  </main>
+  <div id="app"><p class="loading">Загрузка VolunteerPlan…</p></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <noscript><p>Включите JavaScript, чтобы открыть VolunteerPlan.</p></noscript>
 </body>
 </html>

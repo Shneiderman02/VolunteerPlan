@@ -21,7 +21,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Check frontend syntax
-        run: node --check static/app.js
+        run: |
+          node --check static/app.js
+          node --check docs/prototype.js
+      - name: Test the browser prototype
+        run: node tests/prototype_smoke.mjs
       - name: Run HTTP smoke test
         run: python -B tests/smoke.py
       - name: Run HTTPS WSGI smoke test
@@ -49,7 +53,8 @@ jobs:
         if: github.ref == 'refs/heads/main'
         shell: pwsh
         run: |
-          Copy-Item -Recurse docs dist/site
+          New-Item -ItemType Directory -Path dist/site | Out-Null
+          Copy-Item static/app.js,static/styles.css,static/mark.svg,docs/index.html,docs/prototype.js dist/site
           Copy-Item dist/VolunteerPlan.zip dist/site/VolunteerPlan.zip
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main'

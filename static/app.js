@@ -3,6 +3,7 @@
 const app = document.querySelector("#app");
 const dialog = document.querySelector("#dialog");
 const toast = document.querySelector("#toast");
+const browserPrototype = window.volunteerPlanPrototype;
 const state = { data: null, page: "home", filter: "active", query: "", action: "", request: 0 };
 const icons = {
   home: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -49,6 +50,7 @@ const unread = () => state.data.notifications?.filter((item) => !item.read).leng
 const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
 
 async function api(path, method = "GET", body = {}, key = "") {
+  if (browserPrototype) return browserPrototype.request(path, method, body, key);
   const options = { method, headers: {} };
   if (method !== "GET") {
     options.headers["Content-Type"] = "application/json";
@@ -88,12 +90,33 @@ function flash(message, error = false) {
 }
 
 function brand() {
-  return '<div class="brand"><img src="/mark.svg" width="40" height="40" alt=""><span>Volunteer<span class="brand-plan">Plan</span></span></div>';
+  return '<div class="brand"><img src="./mark.svg" width="40" height="40" alt=""><span>Volunteer<span class="brand-plan">Plan</span></span></div>';
+}
+
+function demoControls() {
+  const actors = browserPrototype.actors().map((actor) => [actor.id,
+    `${actor.role === "coordinator" ? "Координатор" : "Волонтёр"} — ${actor.name}`]);
+  if (!state.data) actors.unshift(["", "Выберите аккаунт"]);
+  return `<div class="demo-bar"><div><strong>Интерактивный прототип</strong><span>Тестовые данные хранятся в этом браузере.</span></div>
+    <div class="demo-controls">${select("Аккаунт", "demo-actor", actors, state.data?.user.id || "", 'id="demo-actor"')}
+    ${more("Сбросить", "demo-reset", 0, "secondary")}<a class="text-link" href="./VolunteerPlan.zip">Скачать ZIP</a></div></div>`;
+}
+
+async function demoSwitch(id) {
+  browserPrototype.switchActor(id);
+  Object.assign(state, { page: "home", filter: "active", query: "", action: "" });
+  history.replaceState(null, "", "#home");
+  if (dialog.open) dialog.close();
+  await refresh();
 }
 
 function login(setup) {
   state.data = null;
   if (dialog.open) dialog.close();
+  if (browserPrototype) {
+    app.innerHTML = `<main class="content">${heading("VolunteerPlan", "Выберите демонстрационный аккаунт, чтобы продолжить.")}${demoControls()}</main>`;
+    return;
+  }
   app.innerHTML = `<main class="auth"><div class="auth-art">
       ${brand()}<div class="auth-copy"><div class="auth-art-mark" aria-hidden="true">${icon("shifts")}</div>
       <h1>Добрые дела<br> по расписанию</h1>
@@ -174,7 +197,7 @@ async function renderPage() {
     <header class="topbar"><div><button type="button" class="icon-btn mobile-menu" data-do="menu" aria-label="Меню" aria-controls="sidebar" aria-expanded="false">${icon("menu")}</button>
       <span class="crumb-app">VolunteerPlan</span><span class="slash">/</span><strong>${label}</strong></div>
       ${coordinator() ? '<span class="top-role">Панель координатора</span>' : `<a class="icon-btn bell" href="#notifications" title="Уведомления" aria-label="Уведомления, непрочитанных ${unread()}">${icon("notifications")}${unread() ? `<b>${unread()}</b>` : ""}</a>`}
-    </header><main class="content" id="main">${pageContent(page, extra)}</main></div></div>`;
+    </header>${browserPrototype ? demoControls() : ""}<main class="content" id="main">${pageContent(page, extra)}</main></div></div>`;
 }
 
 function heading(title, subtitle, buttons = "") {
@@ -444,7 +467,7 @@ function volunteerForm(id) {
     input("Имя", "name", person.name, 'maxlength="150" required autofocus') +
     (id ? `<p class="muted">Логин: <strong>${esc(person.login)}</strong></p>` :
       `<div class="form-grid">${input("Логин", "login", "", 'minlength="3" maxlength="64" autocomplete="off" required')}
-      ${input("Пароль", "password", "", 'minlength="8" maxlength="128" autocomplete="new-password" required', "password")}</div>`) +
+      ${browserPrototype ? "" : input("Пароль", "password", "", 'minlength="8" maxlength="128" autocomplete="new-password" required', "password")}</div>`) +
     input("Контакт", "contact", person.contact, 'maxlength="250"') +
     textarea("Примечание", "note", person.note, 1500) +
     (person.has_history ? '<p class="muted">Удаление недоступно: у волонтёра есть история участия.</p>' : ""),
@@ -627,6 +650,9 @@ async function command(element) {
   } else if (action === "logout") {
     await api("logout", "POST");
     login(false);
+  } else if (action === "demo-reset" && browserPrototype) {
+    confirmChange("Сбросить тестовые данные?", "Вернутся исходные акции, смены и записи из примера.",
+      "Сбросить", async () => { browserPrototype.reset(); await demoSwitch(1); });
   } else if (action === "print") {
     window.print();
   } else if (action === "filter") {
@@ -701,6 +727,10 @@ document.addEventListener("click", async (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  if (event.target.id === "demo-actor" && event.target.value) {
+    demoSwitch(Number(event.target.value)).catch(showError);
+    return;
+  }
   if (event.target.id !== "action-filter") return;
   state.action = event.target.value;
   renderShiftList();
